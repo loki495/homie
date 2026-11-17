@@ -334,7 +334,7 @@ Passkey (WebAuthn) sign-in is on by default and is off in demo mode. Set `HOMIE_
 1. Run `php artisan migrate` (adds the `passkeys` table; the production image does this on boot).
 2. Set `APP_URL` to the exact https URL you browse to. A passkey is bound to that host, and browsers only allow WebAuthn on https (or `localhost`).
 3. Behind a reverse proxy, set `TRUSTED_PROXIES` to the proxy's address or CIDR (for example `127.0.0.1,172.16.0.0/12`) so the forwarded https scheme and host match `APP_URL`. Unset or blank keeps the previous behavior of trusting every proxy.
-4. Sign in with your password, open **Manage > Security** and choose **Add passkey** from that same URL. Adding or removing a passkey asks for your password again after a few hours.
+4. Sign in with your password, open **Manage > Security** (the `/security` page) and choose **Add passkey** from that same URL. Adding or removing a passkey asks for your password again after a few hours.
 
 ## Current limitations
 

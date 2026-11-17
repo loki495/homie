@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('home');
-});
+})->name('home');
 
 Route::get('/login', function () {
     return view('login');
@@ -20,11 +20,16 @@ Route::get('/confirm-password', function () {
     return view('confirm-password');
 })->name('password.confirm');
 
-// Passkey endpoints discovery document for password managers. Both URLs are the dashboard, whose
-// Manage sidebar holds the Security tab.
+// Passkey management lives on its own page: the package keeps the registration challenge in the
+// session, and the dashboard's lazy widgets and polling would overwrite it (database sessions don't lock).
+Route::get('/security', function () {
+    return view('security');
+})->middleware(EnsurePasskeysEnabled::class)->name('security');
+
+// Passkey endpoints discovery document for password managers: both point at the Security page.
 Route::get('/.well-known/passkey-endpoints', fn () => response()->json([
-    'enroll' => url('/'),
-    'manage' => url('/'),
+    'enroll' => route('security'),
+    'manage' => route('security'),
 ]))->middleware(EnsurePasskeysEnabled::class)->name('well-known.passkeys');
 
 Route::post('/logout', function (Request $request) {

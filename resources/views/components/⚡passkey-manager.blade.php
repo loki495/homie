@@ -22,7 +22,7 @@ new class extends Component
             return true;
         }
 
-        session(['url.intended' => '/']);
+        session(['url.intended' => route('security')]);
         $this->redirectRoute('password.confirm');
 
         return false;

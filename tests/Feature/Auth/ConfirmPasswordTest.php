@@ -116,6 +116,20 @@ describe('confirming', function (): void {
         expect(session('auth.password_confirmed_at'))->toBeInt()->toBeGreaterThanOrEqual($before)->toBeLessThanOrEqual(time());
     });
 
+    it('returns the user to the security page after confirming when that was the intended URL', function (): void {
+        /** @var TestCase $this */
+        $this->actingAs(User::factory()->create(['password' => Hash::make('correct-password')]));
+        session(['url.intended' => url('/security')]);
+
+        Livewire::test('confirm-password')
+            ->set('password', 'correct-password')
+            ->call('confirmPassword')
+            ->assertHasNoErrors()
+            ->assertRedirect(url('/security'));
+
+        expect(session()->has('auth.password_confirmed_at'))->toBeTrue();
+    });
+
     it('redirects to the intended URL when one is stored', function (): void {
         /** @var TestCase $this */
         $this->actingAs(User::factory()->create(['password' => Hash::make('correct-password')]));

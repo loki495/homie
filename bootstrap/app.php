@@ -6,12 +6,14 @@ use App\Http\Middleware\AutoLoginForTrustedRequests;
 use App\Http\Middleware\FrameAncestors;
 use App\Http\Middleware\RequireAuthentication;
 use App\Http\Middleware\ResolveDemoDatabase;
+use App\Http\Middleware\StartSessionWithoutWidgetWrites;
 use App\Http\Middleware\UseStaticAssetsForRemoteHost;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Log;
 use Webauthn\Exception\WebauthnException;
@@ -55,6 +57,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // bounces back to /login. Livewire::test() skips the middleware
         // pipeline; tests/Browser/AuthenticationTest.php covers the ordering.
         $middleware->prependToGroup('web', ResolveDemoDatabase::class);
+
+        // Read-only card widget updates must not save the session: the database driver does not
+        // lock, so a slow one finishing late would erase newer session data (see the class).
+        $middleware->web(replace: [StartSession::class => StartSessionWithoutWidgetWrites::class]);
 
         // RequireAuthentication needs Auth::guard()->check(), which needs the
         // session already started - stays appended (after StartSession).

@@ -433,14 +433,12 @@ code sets (dry-run only — never auto-apply without reviewing the diff). Pre-co
 PHPStan (block) → Rector dry-run (block) → Pest (block) on staged PHP files. CI runs the
 same checks.
 
-- The pre-commit hook's `docker exec` calls (Rector and Pest) run as the container's
-  *default* user, which is **root** — not `www-data` (confirmed via `docker exec
-  homie-app whoami`). Rector's `/tmp/rector_cached_files` cache ends up owned by root
-  as a result. Running `./vendor/bin/rector` manually with `-u www-data` (the
-  convention for Pint/PHPStan/Composer, to keep bind-mounted files owned by the host
-  UID) will then fail with "Permission denied" trying to clean that root-owned cache —
-  it's not a real Rector problem, just a user mismatch versus the hook. Run Rector
-  manually the same way the hook does, without `-u www-data` (or `-u root`), to match.
+- The pre-commit hook runs every tool (Pint, PHPStan, Rector, Pest) as `www-data` inside
+  `homie-app`, the owner of the bind mount. Run them manually the same way (`docker exec -u
+  www-data homie-app ...`). Running Rector or PHPStan as root leaves root-owned files in
+  `/tmp/cache` and `/tmp/rector_cached_files`, and the hook then fails with "Unable to delete"
+  or "Could not write data to cache file"; fix it with `docker exec homie-app chown -R
+  www-data:www-data /tmp/cache /tmp/rector_cached_files`.
 
 ## Embedding in an iframe, and why there is no CSRF exemption
 
@@ -565,12 +563,20 @@ and the well-known route follow it.
   registration session expired". `/security` (`security.blade.php`, component `passkey-manager`) has no
   widgets and no polling; the sidebar only links to it, and the well-known `enroll`/`manage` URLs and
   the post-confirmation redirect (`url.intended`) point at it. Keep any page that registers a
-  passkey free of concurrent Livewire requests. Dashboard widget requests that are still running
-  when you navigate away (SSH and API cards take up to 10s) keep going server-side and can still
-  overwrite the session when they finish, so the browser check waits about 15s on the dashboard
-  before opening `/security`; a real user who opens Security within seconds of loading the dashboard
-  and registers at once can still hit "session expired" and retry. The sidebar keeps four tabs: a fifth overflowed on
+  passkey free of concurrent Livewire requests. The sidebar keeps four tabs: a fifth overflowed on
   a phone.
+- **Card widget updates never save the session.** Widget requests that are still running when you
+  navigate away (SSH and API cards take up to 10s) keep going server-side and, on the database
+  driver, would save an older payload over `url.intended`, `auth.password_confirmed_at` or the
+  registration challenge. `App\Http\Middleware\StartSessionWithoutWidgetWrites` replaces Laravel's
+  `StartSession` in the `web` group (`bootstrap/app.php`): a Livewire update whose every component
+  is `card-api-widget` or `card-output-widget` (route name `*livewire.update` plus `memo.name` of each
+  snapshot, never a header) skips the save and only bumps `sessions.last_activity`, so an open
+  dashboard keeps its session alive. Any other component in the bundle, or any other request, saves
+  as usual. Add a new read-only widget to `READ_ONLY_WIDGETS` there; a widget that writes to the
+  session (flash data, `session()` calls) must not be listed. `tests/Feature/Http/WidgetSessionTest.php`
+  reproduces the race with a faked `Process` that rewrites the session row mid-request (note: Laravel's
+  `postJson` sends no cookies without `withCredentials()`).
 - **Trusted proxies.** `TRUSTED_PROXIES` (comma list, `*`, unset or blank means `*`, so existing
   deployments are unchanged). Laravel runs the `withMiddleware` callback before it loads `.env`, so
   `bootstrap/app.php` loads the environment itself first. Quote a `.env` value that contains spaces.

@@ -71,8 +71,17 @@ parameters:
             # teardown around the demo-mode connection switch), or the auth test
             # helpers (actingAs/assertGuest/assertAuthenticatedAs/post) used in
             # AuthenticationTest/MakeAdminUserTest and the browser dashboard test.
-            message: '#Call to an undefined method Pest\\PendingCalls\\TestCall::(beforeApplicationDestroyed|get|withHeaders|actingAs|assertGuest|assertAuthenticatedAs|post)\(\)#'
+            message: '#Call to an undefined method Pest\\PendingCalls\\TestCall::(beforeApplicationDestroyed|get|withHeaders|actingAs|assertGuest|assertAuthenticatedAs|post|fail|assertDatabaseHas|assertDatabaseMissing)\(\)#'
+            path: tests/*
+        -
+            # Same Pest closure-rebinding gap for protected TestCase helpers
+            # (assertDatabaseHas/Missing, mock) used inside it()/test() closures.
+            message: '#Call to protected method (assertDatabaseHas|assertDatabaseMissing|mock)\(\) of class Illuminate\\Foundation\\Testing\\TestCase#'
             path: tests/*
 
     scanFiles:
         - vendor/laravel/framework/src/Illuminate/Foundation/helpers.php
+        # Pest.php stays excluded from analysis (its pest()->extend() calls are not
+        # analysable) but its global helper functions (insertPasskey, ...) must be
+        # discoverable by the tests that call them.
+        - tests/Pest.php

@@ -8,9 +8,13 @@ use App\Http\Middleware\RequireAuthentication;
 use App\Http\Middleware\ResolveDemoDatabase;
 use App\Http\Middleware\UseStaticAssetsForRemoteHost;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Env;
+use Illuminate\Support\Facades\Log;
+use Webauthn\Exception\WebauthnException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -29,7 +33,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // accuracy of logged/reported client IPs. With '*', $request->ip() is
         // client-controllable, so never use it for a trust decision (auto-login
         // reads REMOTE_ADDR for that).
-        $middleware->trustProxies(at: '*');
+        //
+        // TRUSTED_PROXIES narrows that: a comma list of addresses/CIDRs, or '*' (the
+        // default, also for a blank value) to keep existing deployments unchanged. WebAuthn
+        // needs the forwarded https scheme and host to match APP_URL, so list your proxy.
+        // This callback runs before Laravel loads .env, so load it here (a no-op when
+        // the variables are already set or the configuration is cached).
+        (new LoadEnvironmentVariables)->bootstrap(app());
+
+        $trustedProxies = array_values(array_filter(array_map(trim(...), explode(',', (string) Env::get('TRUSTED_PROXIES', '*')))));
+
+        $middleware->trustProxies(at: $trustedProxies === [] || in_array('*', $trustedProxies, true) ? '*' : $trustedProxies);
 
         $middleware->prependToGroup('web', UseStaticAssetsForRemoteHost::class);
         $middleware->prependToGroup('web', FrameAncestors::class);
@@ -49,7 +63,27 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', RequireAuthentication::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Replaces Laravel's default (expectsJson), so keep that as well: the passkey
+        // endpoints are called with fetch() and need JSON validation errors, not a redirect.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A rejected WebAuthn ceremony (forged, replayed or malformed assertion) is expected
+        // input from a client, not a server fault: answer a handled 422 instead of a 500.
+        $exceptions->dontReport(WebauthnException::class);
+
+        $exceptions->render(function (WebauthnException $e, Request $request) {
+            if (! $request->routeIs('passkey.*')) {
+                return null;
+            }
+
+            Log::warning('Passkey ceremony rejected.', ['exception' => $e::class, 'message' => $e->getMessage()]);
+
+            $message = __('Passkey verification failed. Please try again.');
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $message, 'errors' => ['credential' => [$message]]], 422)
+                : back()->withErrors(['credential' => $message]);
+        });
     })->create();

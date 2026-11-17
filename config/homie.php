@@ -88,6 +88,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Passkeys (WebAuthn sign-in)
+    |--------------------------------------------------------------------------
+    |
+    | On by default; HOMIE_PASSKEYS=false turns the login button, the Security
+    | tab and every passkey route off. Always off in demo mode, see
+    | App\Support\PasskeyFeature. APP_URL must be the https URL you browse to.
+    |
+    */
+    'passkeys_enabled' => (bool) env('HOMIE_PASSKEYS', true),
+
+    /*
+    |--------------------------------------------------------------------------
     | Framing policy
     |--------------------------------------------------------------------------
     |

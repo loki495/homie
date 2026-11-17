@@ -1,3 +1,5 @@
+import './passkeys.js';
+
 document.addEventListener('alpine:init', () => {
     Alpine.store('theme', {
         dark: document.documentElement.classList.contains('dark'),

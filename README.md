@@ -327,6 +327,15 @@ Off by default. For a single-owner deployment you can skip the login page for yo
 
 Only enable `AUTO_LOGIN_LAN` when nothing but your tunnel and your LAN can reach the app (no public port-forward), since that is what makes "no Cloudflare header" mean "on the LAN". Never combine it with the same-host reverse-proxy setup in [Production deployment](#production-deployment): the proxy reaches the app from a private address and adds no Cloudflare header, so every internet visitor would be signed in as the owner. `X-Forwarded-For` is never trusted, because a client can append to it. Apply a change with `docker compose up -d`; a plain image pull keeps the old environment. See `AutoLoginForTrustedRequests`.
 
+## Passkeys (optional)
+
+Passkey (WebAuthn) sign-in is on by default and is off in demo mode. Set `HOMIE_PASSKEYS=false` to remove the login button, the **Security** tab and every passkey route.
+
+1. Run `php artisan migrate` (adds the `passkeys` table; the production image does this on boot).
+2. Set `APP_URL` to the exact https URL you browse to. A passkey is bound to that host, and browsers only allow WebAuthn on https (or `localhost`).
+3. Behind a reverse proxy, set `TRUSTED_PROXIES` to the proxy's address or CIDR (for example `127.0.0.1,172.16.0.0/12`) so the forwarded https scheme and host match `APP_URL`. Unset or blank keeps the previous behavior of trusting every proxy.
+4. Sign in with your password, open **Manage > Security** and choose **Add passkey** from that same URL. Adding or removing a passkey asks for your password again after a few hours.
+
 ## Current limitations
 
 - A single shared admin login gates the whole dashboard (see `homie:make-admin`

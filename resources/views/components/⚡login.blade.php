@@ -69,6 +69,10 @@ new class extends Component
             </div>
         @endif
 
+        @if (\App\Support\PasskeyFeature::enabled())
+            <x-passkey-verify />
+        @endif
+
         <form wire:submit="login" class="space-y-4">
             <flux:input wire:model="email" type="email" label="Email" autofocus autocomplete="username" />
             <flux:input wire:model="password" type="password" label="Password" autocomplete="current-password" />

@@ -540,6 +540,41 @@ before hitting `/`, same as any other auth-gated route would need. Demo-mode-spe
 coverage (login using the shared credentials, per-visitor isolation still holding) is
 in `tests/Feature/DemoModeTest.php`, not duplicated here.
 
+## Passkeys (WebAuthn sign-in)
+
+`laravel/passkeys` is used directly (homie has no Fortify). `User` implements `PasskeyUser`; the
+`passkeys` table comes from `database/migrations/2026_11_16_000000_create_passkeys_table.php`.
+`config/passkeys.php` sets the relying party to the host of `APP_URL`, so `APP_URL` must be the exact
+https URL browsed to, and adds `EnsurePasskeysEnabled` to the package routes. `App\Support\PasskeyFeature`
+is the one switch (`HOMIE_PASSKEYS`, default on, always off in demo mode); the middleware answers 404
+per request while it is off, and the login button, the sidebar **Security** tab and the well-known route
+follow it.
+
+- **Guests** reach only `passkey.login-options`, `passkey.login` and `well-known.passkeys`;
+  `RequireAuthentication` exempts them by route name, never by header.
+- **Password confirmation.** The package's management routes sit behind `password.confirm`, which
+  homie did not have. `GET /confirm-password` (Livewire `confirm-password`, 5 failed attempts per
+  user+ip per 60s) sets `auth.password_confirmed_at`. The `passkey-manager` Livewire actions
+  (`ensurePasswordConfirmed`, `confirmDelete`, `deletePasskey`) apply the same
+  `auth.password_timeout` check themselves, because Livewire actions bypass route middleware.
+- **Trusted proxies.** `TRUSTED_PROXIES` (comma list, `*`, unset or blank means `*`, so existing
+  deployments are unchanged). Laravel runs the `withMiddleware` callback before it loads `.env`, so
+  `bootstrap/app.php` loads the environment itself first. Quote a `.env` value that contains spaces.
+- **Failures are handled.** `WebauthnException` on `passkey.*` routes is not reported and renders a
+  422 (JSON `errors.credential`, or back with the error). `shouldRenderJsonWhen` also treats
+  `expectsJson()` requests as JSON, otherwise the fetch() calls got a 302 instead of a 422.
+- **AutoLoginForTrustedRequests is unchanged**; `tests/Feature/AutoLoginPasskeysTest.php` covers it
+  with the passkey routes. A LAN or Cloudflare Access request is already signed in, so the passkey
+  button matters for requests that arrive without either.
+- **JS.** `resources/js/passkeys.js` (imported by `app.js`, no extra Vite input) sets
+  `window.Passkeys`; the Alpine components `passkey-verify` and `passkey-registration` hide
+  themselves until `isSupported()`. `public/build` must be rebuilt (`npm run build` in `homie-vite`)
+  for the live host to get it.
+- **Tests.** `tests/TestCase.php` aborts the run unless the connection is sqlite `:memory:` (rule 742,
+  guard unit-tested). Pest cannot run a real WebAuthn ceremony, so tests cover config, routes, 422 on
+  forged assertions, throttling and ownership; the real ceremony needs a browser with a virtual
+  authenticator. `phpstan.neon` scans `tests/Pest.php` so its global helpers resolve.
+
 ## Demo mode
 
 `config('homie.demo_mode')` (env `DEMO_MODE`, off by default) lets the exact same image

@@ -75,6 +75,16 @@ new class extends Component
                 >
                     Backup
                 </button>
+                @if (\App\Support\PasskeyFeature::enabled())
+                    <button
+                        type="button"
+                        x-on:click="tab = 'security'"
+                        x-bind:class="tab === 'security' ? 'border-slate-800 text-slate-800 dark:border-slate-100 dark:text-slate-100' : 'border-transparent text-slate-400'"
+                        class="flex-1 border-b-2 py-3.5 text-sm font-semibold"
+                    >
+                        Security
+                    </button>
+                @endif
             </div>
 
             <div
@@ -94,6 +104,11 @@ new class extends Component
                 <div x-show="tab === 'backup'">
                     <livewire:backup-manager />
                 </div>
+                @if (\App\Support\PasskeyFeature::enabled())
+                    <div x-show="tab === 'security'">
+                        <livewire:passkey-manager />
+                    </div>
+                @endif
             </div>
         </div>
     </aside>

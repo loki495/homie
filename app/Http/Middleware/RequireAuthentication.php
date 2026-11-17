@@ -28,11 +28,24 @@ use Symfony\Component\HttpFoundation\Response;
 class RequireAuthentication
 {
     /**
+     * Matched by route name, never by header. The passkey sign-in ceremony and the
+     * well-known discovery document must be reachable without a session.
+     */
+    private const array PUBLIC_ROUTES = [
+        'login',
+        'logout',
+        '*livewire.update',
+        'passkey.login-options',
+        'passkey.login',
+        'well-known.passkeys',
+    ];
+
+    /**
      * @param  Closure(Request): Response  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->routeIs('login', 'logout', '*livewire.update')) {
+        if ($request->routeIs(...self::PUBLIC_ROUTES)) {
             return $next($request);
         }
 

@@ -547,8 +547,8 @@ in `tests/Feature/DemoModeTest.php`, not duplicated here.
 `config/passkeys.php` sets the relying party to the host of `APP_URL`, so `APP_URL` must be the exact
 https URL browsed to, and adds `EnsurePasskeysEnabled` to the package routes. `App\Support\PasskeyFeature`
 is the one switch (`HOMIE_PASSKEYS`, default on, always off in demo mode); the middleware answers 404
-per request while it is off, and the login button, the sidebar **Security** tab and the well-known route
-follow it.
+per request while it is off, and the login button, the sidebar **Security** link, the `/security` page
+and the well-known route follow it.
 
 - **Guests** reach only `passkey.login-options`, `passkey.login` and `well-known.passkeys`;
   `RequireAuthentication` exempts them by route name, never by header.
@@ -557,6 +557,20 @@ follow it.
   user+ip per 60s) sets `auth.password_confirmed_at`. The `passkey-manager` Livewire actions
   (`ensurePasswordConfirmed`, `confirmDelete`, `deletePasskey`) apply the same
   `auth.password_timeout` check themselves, because Livewire actions bypass route middleware.
+- **Passkeys are managed on their own page, `/security`, not in the dashboard sidebar.** The package keeps
+  the registration challenge in the session (written at `/user/passkeys/options`, pulled at
+  `POST /user/passkeys`), and the database session driver does not lock, so a concurrent request
+  that saves an older session payload erases it. The dashboard fires many of those (lazy card
+  widgets, `wire:poll` output cards) and registration from the sidebar failed with "Passkey
+  registration session expired". `/security` (`security.blade.php`, component `passkey-manager`) has no
+  widgets and no polling; the sidebar only links to it, and the well-known `enroll`/`manage` URLs and
+  the post-confirmation redirect (`url.intended`) point at it. Keep any page that registers a
+  passkey free of concurrent Livewire requests. Dashboard widget requests that are still running
+  when you navigate away (SSH and API cards take up to 10s) keep going server-side and can still
+  overwrite the session when they finish, so the browser check waits about 15s on the dashboard
+  before opening `/security`; a real user who opens Security within seconds of loading the dashboard
+  and registers at once can still hit "session expired" and retry. The sidebar keeps four tabs: a fifth overflowed on
+  a phone.
 - **Trusted proxies.** `TRUSTED_PROXIES` (comma list, `*`, unset or blank means `*`, so existing
   deployments are unchanged). Laravel runs the `withMiddleware` callback before it loads `.env`, so
   `bootstrap/app.php` loads the environment itself first. Quote a `.env` value that contains spaces.

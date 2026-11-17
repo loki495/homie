@@ -6,10 +6,13 @@ use App\Models\User;
 use Tests\TestCase;
 
 /**
- * Intent: the passkey endpoints discovery document at /.well-known/passkey-endpoints (Contract 8),
- * route name well-known.passkeys. It is public JSON {enroll, manage}, both url('/') (the dashboard,
- * whose Manage sidebar holds the Security tab), is read-only (GET) and answers 404 when
- * PasskeyFeature is off. Demo mode is covered by the PasskeyFeature unit test, not over HTTP.
+ * Intent: the passkey endpoints discovery document at /.well-known/passkey-endpoints (Contract 8a),
+ * route name well-known.passkeys. It is public JSON {enroll, manage}, both route('security') =
+ * url('/security'), the standalone Security page that holds the passkey manager. AMENDMENT: both were
+ * url('/') while the manager sat in the dashboard sidebar; it moved out because the dashboard's
+ * concurrent Livewire requests overwrote the registration challenge in the session. The document is
+ * read-only (GET) and answers 404 when PasskeyFeature is off. Demo mode is covered by the
+ * PasskeyFeature unit test, not over HTTP.
  */
 beforeEach(function (): void {
     /** @var TestCase $this */
@@ -28,14 +31,14 @@ it('serves enroll and manage as the application root to a guest', function (): v
     $this->getJson('/.well-known/passkey-endpoints')
         ->assertOk()
         ->assertHeader('Content-Type', 'application/json')
-        ->assertExactJson(['enroll' => url('/'), 'manage' => url('/')]);
+        ->assertExactJson(['enroll' => url('/security'), 'manage' => url('/security')]);
 });
 
 it('serves a non-json guest request too, without a login redirect', function (): void {
     /** @var TestCase $this */
     $this->get('/.well-known/passkey-endpoints')
         ->assertOk()
-        ->assertJson(['enroll' => url('/'), 'manage' => url('/')]);
+        ->assertJson(['enroll' => url('/security'), 'manage' => url('/security')]);
 });
 
 it('is served to a signed-in user as well', function (): void {
@@ -43,7 +46,7 @@ it('is served to a signed-in user as well', function (): void {
     $this->actingAs(User::factory()->create())
         ->getJson('/.well-known/passkey-endpoints')
         ->assertOk()
-        ->assertExactJson(['enroll' => url('/'), 'manage' => url('/')]);
+        ->assertExactJson(['enroll' => url('/security'), 'manage' => url('/security')]);
 });
 
 it('only answers GET', function (): void {

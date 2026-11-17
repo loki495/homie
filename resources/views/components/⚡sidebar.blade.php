@@ -33,13 +33,23 @@ new class extends Component
         >
             <div class="flex items-center justify-between border-b border-slate-200 px-5 py-5 dark:border-slate-700">
                 <h2 class="text-lg font-semibold text-slate-800 dark:text-slate-100">Manage</h2>
-                <button
-                    type="button"
-                    x-on:click="$store.sidebar.open = false"
-                    class="-m-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                >
-                    ✕
-                </button>
+                <div class="flex items-center gap-1">
+                    @if (\App\Support\PasskeyFeature::enabled())
+                        <a
+                            href="{{ route('security') }}"
+                            class="flex h-11 items-center rounded-full px-4 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        >
+                            Security
+                        </a>
+                    @endif
+                    <button
+                        type="button"
+                        x-on:click="$store.sidebar.open = false"
+                        class="-m-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                    >
+                        ✕
+                    </button>
+                </div>
             </div>
 
             <div class="flex border-b border-slate-200 dark:border-slate-700">
@@ -75,16 +85,6 @@ new class extends Component
                 >
                     Backup
                 </button>
-                @if (\App\Support\PasskeyFeature::enabled())
-                    <button
-                        type="button"
-                        x-on:click="tab = 'security'"
-                        x-bind:class="tab === 'security' ? 'border-slate-800 text-slate-800 dark:border-slate-100 dark:text-slate-100' : 'border-transparent text-slate-400'"
-                        class="flex-1 border-b-2 py-3.5 text-sm font-semibold"
-                    >
-                        Security
-                    </button>
-                @endif
             </div>
 
             <div
@@ -104,11 +104,6 @@ new class extends Component
                 <div x-show="tab === 'backup'">
                     <livewire:backup-manager />
                 </div>
-                @if (\App\Support\PasskeyFeature::enabled())
-                    <div x-show="tab === 'security'">
-                        <livewire:passkey-manager />
-                    </div>
-                @endif
             </div>
         </div>
     </aside>

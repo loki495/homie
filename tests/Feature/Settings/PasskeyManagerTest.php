@@ -9,8 +9,16 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * Intent: the `Security` tab of the Manage sidebar (Contract 7): the Livewire single-file component
- * `passkey-manager`, and the sidebar showing the tab only while PasskeyFeature::enabled().
+ * Intent: the Livewire single-file component `passkey-manager` (rendered on the standalone /security
+ * page, see tests/Feature/Auth/SecurityPageTest.php) and the Manage sidebar's `Security` link
+ * (Contract 7a, 7c).
+ *
+ * AMENDMENT (real-browser finding): the package keeps the registration challenge in the database
+ * session, which has no locking, so the dashboard's concurrent lazy widgets and 10 s poll overwrote it
+ * ("Passkey registration session expired"); five tabs also overflowed a 390 px phone. So the manager
+ * no longer lives in the sidebar or on the dashboard: the sidebar keeps four tabs plus a plain link
+ * labelled `Security` to route('security') shown only while PasskeyFeature::enabled(), and neither the
+ * dashboard nor the sidebar may contain the passkey-manager component.
  *
  * List: only the signed-in user's passkeys (name, created, last used), the empty state text
  * `No passkeys yet`, and the `<x-passkey-registration />` control labelled `Add passkey`, whose
@@ -21,12 +29,14 @@ use Tests\TestCase;
  * answers 404 and nothing is deleted. confirmDelete, deletePasskey and ensurePasswordConfirmed(): bool
  * need a password confirmation within config('auth.password_timeout', 10800) seconds in the session
  * key auth.password_confirmed_at; when it lapsed they redirect to route('password.confirm') with
- * url.intended set to '/' and change nothing; ensurePasswordConfirmed returns true when confirmed.
+ * url.intended set to route('security') (the full URL, url('/security')) and change nothing;
+ * ensurePasswordConfirmed returns true when confirmed.
  *
  * ASSUMPTIONS: the `created` and `last used` values are shown in some date format the Contract does
- * not name, so the test accepts a few common formats (see passkeyDateForms()); the sidebar tab is
- * asserted by the word `Security` (absent from the sidebar today). Livewire::test() skips route
- * middleware, so the confirmation gate asserted here is the component's own check.
+ * not name, so the test accepts a few common formats (see passkeyDateForms()); the sidebar link is
+ * asserted by the word `Security` and an anchor with href route('security'), never a tab button
+ * (`tab = 'security'`). Livewire::test() skips route middleware, so the confirmation gate asserted
+ * here is the component's own check.
  */
 beforeEach(function (): void {
     /** @var TestCase $this */
@@ -235,7 +245,7 @@ describe('deleting', function (): void {
 });
 
 describe('without a recent password confirmation', function (): void {
-    it('sends confirmDelete to password.confirm, with / as the intended url, and selects nothing', function (): void {
+    it('sends confirmDelete to password.confirm, with /security as the intended url, and selects nothing', function (): void {
         /** @var TestCase $this */
         $user = User::factory()->create();
         $id = insertPasskey($user);
@@ -246,7 +256,7 @@ describe('without a recent password confirmation', function (): void {
             ->assertRedirect(route('password.confirm'))
             ->assertSet('deletingPasskeyId', null);
 
-        expect(session('url.intended'))->toBeIn(['/', url('/')]);
+        expect(session('url.intended'))->toBe(url('/security'));
         $this->assertDatabaseHas('passkeys', ['id' => $id]);
     });
 
@@ -267,7 +277,7 @@ describe('without a recent password confirmation', function (): void {
 
         $component->call('deletePasskey')->assertRedirect(route('password.confirm'));
 
-        expect(session('url.intended'))->toBeIn(['/', url('/')]);
+        expect(session('url.intended'))->toBe(url('/security'));
         $this->assertDatabaseHas('passkeys', ['id' => $id]);
     })->with(['forgotten', 'expired']);
 });
@@ -304,7 +314,7 @@ describe('ensurePasswordConfirmed', function (): void {
             ->assertReturned(false)
             ->assertRedirect(route('password.confirm'));
 
-        expect(session('url.intended'))->toBeIn(['/', url('/')]);
+        expect(session('url.intended'))->toBe(url('/security'));
     });
 
     it('returns false and redirects when the confirmation is older than the timeout', function (): void {
@@ -331,25 +341,54 @@ describe('ensurePasswordConfirmed', function (): void {
     });
 });
 
-describe('Security tab in the Manage sidebar', function (): void {
-    it('is shown when passkeys are enabled', function (): void {
+describe('Security link in the Manage sidebar', function (): void {
+    function sidebarHasSecurityAnchor(string $html): bool
+    {
+        return preg_match('#<a\b[^>]*href="'.preg_quote(url('/security'), '#').'"#', $html) === 1;
+    }
+
+    it('is shown as a link to the security page when passkeys are enabled', function (): void {
         /** @var TestCase $this */
         $this->actingAs(User::factory()->create());
 
-        Livewire::test('sidebar')->assertSee('Security');
+        $html = Livewire::test('sidebar')->assertSee('Security')->html();
+
+        expect(sidebarHasSecurityAnchor($html))->toBeTrue('no anchor to route(security) in the sidebar')
+            ->and(route('security', absolute: false))->toBe('/security');
     });
 
-    it('is hidden, with its content, when passkeys are disabled', function (): void {
+    it('is not a tab, and the sidebar keeps exactly four tabs', function (): void {
         /** @var TestCase $this */
-        config(['homie.passkeys_enabled' => false]);
+        $this->actingAs(User::factory()->create());
+
+        $html = Livewire::test('sidebar')->html();
+
+        expect($html)->not->toContain("tab = 'security'")
+            ->and(preg_match_all('#x-on:click="tab = \'#', $html))->toBe(4);
+    });
+
+    it('does not contain the passkey-manager component or its controls', function (): void {
+        /** @var TestCase $this */
         $user = User::factory()->create();
         insertPasskey($user, ['name' => 'Work laptop']);
         $this->actingAs($user);
 
-        Livewire::test('sidebar')
-            ->assertDontSee('Security')
-            ->assertDontSee('Add passkey')
-            ->assertDontSee('Work laptop');
+        $html = Livewire::test('sidebar')->html();
+
+        expect($html)->not->toContain('passkey-manager')
+            ->and($html)->not->toContain('Add passkey')
+            ->and($html)->not->toContain('Work laptop');
+    });
+
+    it('is hidden when passkeys are disabled', function (): void {
+        /** @var TestCase $this */
+        config(['homie.passkeys_enabled' => false]);
+        $this->actingAs(User::factory()->create());
+
+        $html = Livewire::test('sidebar')->assertDontSee('Security')->html();
+
+        expect(sidebarHasSecurityAnchor($html))->toBeFalse()
+            ->and($html)->not->toContain('/security');
     });
 
     it('is hidden in demo mode', function (): void {
@@ -357,17 +396,32 @@ describe('Security tab in the Manage sidebar', function (): void {
         config(['homie.demo_mode' => true]);
         $this->actingAs(User::factory()->create());
 
-        Livewire::test('sidebar')->assertDontSee('Security');
-    });
+        $html = Livewire::test('sidebar')->assertDontSee('Security')->html();
 
-    it('is part of the rendered dashboard page only when enabled', function (): void {
+        expect(sidebarHasSecurityAnchor($html))->toBeFalse();
+    });
+});
+
+describe('the dashboard page', function (): void {
+    it('never contains the passkey-manager component, so no registration challenge can race the widgets', function (): void {
         /** @var TestCase $this */
         $this->actingAs(User::factory()->create());
 
-        $this->get('/')->assertOk()->assertSee('Security');
+        $this->get('/')
+            ->assertOk()
+            ->assertSeeLivewire('sidebar')
+            ->assertDontSeeLivewire('passkey-manager')
+            ->assertDontSee('Add passkey');
+    });
+
+    it('shows the Security link only when passkeys are enabled', function (): void {
+        /** @var TestCase $this */
+        $this->actingAs(User::factory()->create());
+
+        $this->get('/')->assertOk()->assertSee('Security')->assertSee(url('/security'), false);
 
         config(['homie.passkeys_enabled' => false]);
 
-        $this->get('/')->assertOk()->assertDontSee('Security');
+        $this->get('/')->assertOk()->assertDontSee('Security')->assertDontSee(url('/security'), false);
     });
 });

@@ -24,5 +24,7 @@ rm -rf /var/lib/apt/lists/*
 # lands under /root/.cache/ms-playwright, outside the bind-mounted /var/www/html,
 # so it survives even though the project directory itself gets shadowed by the
 # volume mount at container start.
-# Must match the playwright version in package.json (Pest refuses a mismatch).
-npx -y playwright@1.64.1 install --with-deps chromium
+# Read from package.json (copied to /tmp by the test stage) so a Playwright bump
+# can't leave this pin behind (Pest refuses a mismatch).
+PLAYWRIGHT_VERSION=$(node -p "require('/tmp/package.json').devDependencies.playwright" | tr -dc '0-9.')
+npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium

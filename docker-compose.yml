@@ -8,6 +8,7 @@ x-app-dockerfile: &app-dockerfile |
   RUN chmod +x /tmp/setup.sh && /usr/bin/bash /tmp/setup.sh
 
   FROM base AS test
+  COPY package.json /tmp/package.json
   COPY docker/setup-test-container.sh /tmp/setup-test.sh
   RUN chmod +x /tmp/setup-test.sh && /usr/bin/bash /tmp/setup-test.sh
 
